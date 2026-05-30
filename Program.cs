@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -9,7 +10,7 @@ using QqPiGateway.QQ;
 using QqPiGateway.QQ.Models;
 
 // ──────────────────────────────────────
-// Phase 1: Get QQ Bot credentials (from persisted file or QR auth)
+// Phase 1: Get QQ Bot credentials
 // ──────────────────────────────────────
 
 var credential = await GetCredentialAsync(args);
@@ -27,19 +28,19 @@ var builder = Host.CreateDefaultBuilder(args);
 
 builder.ConfigureServices((context, services) =>
 {
-    // HTTP client factory (shared by QQ API, QR auth)
+    // HTTP client factory (shared by QQ API, pi RPC)
     services.AddHttpClient();
 
-    // Step 1: QR authorization (for credential persistence)
+    // Credential persistence service
     services.AddQrAuth();
 
-    // Step 2: QQ Bot WebSocket + REST client
+    // QQ Bot WebSocket + REST client
     services.AddQqBot(credential);
 
-    // Step 3: pi RPC bridge
+    // pi RPC bridge
     services.AddPiRpc(context.Configuration);
 
-    // Step 4: Message router (orchestrator)
+    // Message router (orchestrator)
     services.AddSingleton<MessageRouter>();
 });
 
@@ -111,47 +112,99 @@ finally
 // ══════════════════════════════════════
 
 /// <summary>
-/// Get QQ Bot credentials from persisted file or run QR auth flow.
+/// Get QQ Bot credentials from persisted file, config, or user input.
+/// Checks in order:
+///   1. ~/.qqpi/auth.json (persisted credential)
+///   2. appsettings.json → QQ:AppId + QQ:ClientSecret
+///   3. User input at console
 /// </summary>
 static async Task<QqCredential?> GetCredentialAsync(string[] args)
 {
+    // Load configuration (same sources as Host.CreateDefaultBuilder)
+    var config = new ConfigurationBuilder()
+        .SetBasePath(Directory.GetCurrentDirectory())
+        .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
+        .AddEnvironmentVariables()
+        .AddCommandLine(args)
+        .Build();
+
     // Minimal DI for auth service
     var authBuilder = Host.CreateDefaultBuilder(args);
-    authBuilder.ConfigureServices((context, services) =>
+    authBuilder.ConfigureServices((_, services) =>
     {
-        services.AddHttpClient();
+        // No HttpClient needed — QrAuthService just reads/writes files
         services.AddQrAuth();
     });
 
-    var authHost = authBuilder.Build();
+    using var authHost = authBuilder.Build();
     var authService = authHost.Services.GetRequiredService<QrAuthService>();
     var authLogger = authHost.Services.GetRequiredService<ILogger<Program>>();
 
     try
     {
+        // 1. Try persisted credential file
         var credential = await authService.LoadExistingCredentialAsync(CancellationToken.None);
-
         if (credential is not null)
         {
-            authLogger.LogInformation("Existing credentials found for AppId {AppId}, skipping QR auth", credential.AppId);
+            authLogger.LogInformation("Loaded credentials from {Path} for AppId {AppId}",
+                "~/.qqpi/auth.json", credential.AppId);
             return credential;
         }
 
-        authLogger.LogInformation("No existing credentials found. Starting QR authorization flow...");
-        credential = await authService.AuthorizeAsync(CancellationToken.None);
-        authLogger.LogInformation("QR authorization successful! AppId: {AppId}", credential.AppId);
+        // 2. Try appsettings.json
+        var appId = config["QQ:AppId"]?.Trim();
+        var clientSecret = config["QQ:ClientSecret"]?.Trim();
+
+        if (!string.IsNullOrEmpty(appId) && !string.IsNullOrEmpty(clientSecret))
+        {
+            credential = new QqCredential
+            {
+                AppId = appId,
+                ClientSecret = clientSecret,
+                UserOpenId = "(config)"
+            };
+            await authService.SaveCredentialAsync(credential, CancellationToken.None);
+            authLogger.LogInformation("Loaded credentials from appsettings.json for AppId {AppId}", appId);
+            return credential;
+        }
+
+        // 3. Prompt user for input
+        Console.WriteLine();
+        Console.WriteLine("╔══════════════════════════════════════════════╗");
+        Console.WriteLine("║   QQ Bot 凭据未配置                          ║");
+        Console.WriteLine("║                                             ║");
+        Console.WriteLine("║  请先在 QQ 开放平台 (https://q.qq.com)      ║");
+        Console.WriteLine("║  创建机器人后获得 AppID 和 ClientSecret。    ║");
+        Console.WriteLine("╚══════════════════════════════════════════════╝");
+        Console.WriteLine();
+
+        Console.Write("请输入 AppID: ");
+        var inputAppId = Console.ReadLine()?.Trim();
+        Console.Write("请输入 ClientSecret: ");
+        var inputSecret = Console.ReadLine()?.Trim();
+
+        if (string.IsNullOrEmpty(inputAppId) || string.IsNullOrEmpty(inputSecret))
+        {
+            authLogger.LogError("AppID 或 ClientSecret 不能为空");
+            return null;
+        }
+
+        credential = new QqCredential
+        {
+            AppId = inputAppId,
+            ClientSecret = inputSecret,
+            UserOpenId = "(user-input)"
+        };
+
+        await authService.SaveCredentialAsync(credential, CancellationToken.None);
+        authLogger.LogInformation("Credentials saved to ~/.qqpi/auth.json for AppId {AppId}", inputAppId);
         return credential;
     }
-    catch (QrAuthException ex)
+    catch (Exception ex)
     {
-        authLogger.LogCritical(ex, "QR authorization failed: {Message}", ex.Message);
-        Console.Error.WriteLine($"\nError: QR authorization failed: {ex.Message}");
+        authLogger.LogCritical(ex, "Failed to obtain QQ Bot credentials: {Message}", ex.Message);
+        Console.Error.WriteLine($"\nError: failed to obtain credentials: {ex.Message}");
         return null;
-    }
-    finally
-    {
-        await authHost.StopAsync(CancellationToken.None);
-        authHost.Dispose();
     }
 }
 
