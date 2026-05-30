@@ -32,6 +32,16 @@ public class PiRpcClient : IAsyncDisposable
     // Response aggregation
     private volatile ResponseCollector? _activeCollector;
 
+    // Runtime overrides (set by /model command, take precedence over config)
+    private string? _overriddenProvider;
+    private string? _overriddenModel;
+
+    /// <summary>Effective provider (override ?? config).</summary>
+    public string EffectiveProvider => _overriddenProvider ?? _options.Provider;
+
+    /// <summary>Effective model (override ?? config).</summary>
+    public string EffectiveModel => _overriddenModel ?? _options.Model;
+
     // Restart tracking
     private int _restartCount;
     private const int MaxRestartAttempts = 3;
@@ -138,6 +148,57 @@ public class PiRpcClient : IAsyncDisposable
     }
 
     /// <summary>
+    /// Start a new conversation session by sending a new_session command to pi.
+    /// </summary>
+    public async Task NewSessionAsync(CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await _executionLock.WaitAsync(ct);
+        try
+        {
+            await EnsureProcessRunningAsync(ct);
+            await WriteCommandAsync(PiRpcCommand.NewSession(), ct);
+            _logger.LogInformation("New session created");
+        }
+        finally
+        {
+            _executionLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Switch the LLM provider/model and restart the pi process.
+    /// The next prompt will use the new model.
+    /// </summary>
+    public async Task SetModelAndRestartAsync(string provider, string model, CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await _executionLock.WaitAsync(ct);
+        try
+        {
+            _overriddenProvider = provider;
+            _overriddenModel = model;
+
+            _logger.LogInformation(
+                "Switching to model {Provider}/{Model}, restarting pi process",
+                provider, model);
+
+            // Abort any active request
+            try { await WriteCommandAsync(PiRpcCommand.Abort(), CancellationToken.None); }
+            catch { /* ignore */ }
+
+            _restartCount = 0;
+            await ShutdownAsync();
+
+            // Process will auto-restart on next SendPromptAsync
+        }
+        finally
+        {
+            _executionLock.Release();
+        }
+    }
+
+    /// <summary>
     /// Ensure the pi process is running. Starts it if needed (lazy start).
     /// </summary>
     private async Task EnsureProcessRunningAsync(CancellationToken ct)
@@ -169,8 +230,8 @@ public class PiRpcClient : IAsyncDisposable
         var args = new List<string>
         {
             "--mode", "rpc",
-            "--provider", _options.Provider,
-            "--model", _options.Model
+            "--provider", EffectiveProvider,
+            "--model", EffectiveModel
         };
 
         if (!string.IsNullOrEmpty(_options.SessionDir))

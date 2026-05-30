@@ -66,6 +66,14 @@ public class MessageRouter
 
         try
         {
+            // Check for built-in commands before routing to pi
+            if (content.StartsWith('/'))
+            {
+                var handled = await HandleCommandAsync(eventType, payload, content, ct);
+                if (handled)
+                    return;
+            }
+
             // Route to pi via session manager (blocks until response or timeout)
             var response = await _piSessionManager.SendMessageAsync(
                 content,
@@ -121,6 +129,67 @@ public class MessageRouter
             {
                 _logger.LogWarning(ex, "Failed to send reply for {MessageId} (non-fatal)", messageId);
             }
+        }
+    }
+
+    /// <summary>
+    /// Handle a built-in command. Returns true if the command was handled.
+    /// </summary>
+    private async Task<bool> HandleCommandAsync(
+        string eventType,
+        QqMessagePayload payload,
+        string content,
+        CancellationToken ct)
+    {
+        var parts = content.Split(' ', 2, StringSplitOptions.TrimEntries);
+        var command = parts[0].ToLowerInvariant();
+
+        switch (command)
+        {
+            case "/new":
+                await _piSessionManager.NewSessionAsync(ct);
+                await SendReplyAsync(eventType, payload,
+                    "会话已重置，开始新的对话。", ct);
+                return true;
+
+            case "/model":
+                if (parts.Length == 1)
+                {
+                    var model = $"{_piSessionManager.CurrentProvider}/{_piSessionManager.CurrentModel}";
+                    await SendReplyAsync(eventType, payload,
+                        $"当前模型: {model}\n\n" +
+                        $"可用模型:\n" +
+                        $"- deepseek/deepseek-v4-flash\n" +
+                        $"- deepseek/deepseek-v4-pro\n\n" +
+                        $"使用 /model &lt;provider/model&gt; 切换模型。", ct);
+                }
+                else
+                {
+                    var modelArg = parts[1];
+                    var slashIdx = modelArg.IndexOf('/');
+                    string provider, model;
+
+                    if (slashIdx > 0)
+                    {
+                        provider = modelArg[..slashIdx];
+                        model = modelArg[(slashIdx + 1)..];
+                    }
+                    else
+                    {
+                        // Keep current provider, switch model
+                        provider = _piSessionManager.CurrentProvider;
+                        model = modelArg;
+                    }
+
+                    await _piSessionManager.SetModelAndRestartAsync(provider, model, ct);
+                    await SendReplyAsync(eventType, payload,
+                        $"模型已切换至 {provider}/{model}，将在下次对话生效。", ct);
+                }
+                return true;
+
+            default:
+                // Unknown command — pass through to pi
+                return false;
         }
     }
 

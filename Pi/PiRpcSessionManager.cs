@@ -93,6 +93,28 @@ public class PiRpcSessionManager
         }
     }
 
+    /// <summary>
+    /// Start a new conversation session.
+    /// </summary>
+    public async Task NewSessionAsync(CancellationToken ct = default)
+    {
+        await _rpcClient.NewSessionAsync(ct);
+    }
+
+    /// <summary>
+    /// Switch the LLM model for the pi process.
+    /// </summary>
+    public async Task SetModelAndRestartAsync(string provider, string model, CancellationToken ct = default)
+    {
+        await _rpcClient.SetModelAndRestartAsync(provider, model, ct);
+    }
+
+    /// <summary>Current effective provider name.</summary>
+    public string CurrentProvider => _rpcClient.EffectiveProvider;
+
+    /// <summary>Current effective model name.</summary>
+    public string CurrentModel => _rpcClient.EffectiveModel;
+
     private static string TruncateContent(string? content, int maxLength)
     {
         if (string.IsNullOrEmpty(content)) return "(empty)";
