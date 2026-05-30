@@ -129,3 +129,36 @@ Completed two tasks:\n1. Bootstrap Guidelines: filled all .trellis/spec/ backend
 ### Next Steps
 
 - None - task complete
+
+
+## Session 3: 扫码授权 404 修复
+
+**Date**: 2026-05-30
+**Task**: 扫码授权 404 修复
+**Branch**: `main`
+
+### Summary
+
+Fixed QQ Bot QR scan 404 by replacing broken QR authorization with AppID/ClientSecret config flow (auth.json > appsettings.json > console prompt). Removed QRCoder dependency and all QR auth code.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b3bae1d` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
