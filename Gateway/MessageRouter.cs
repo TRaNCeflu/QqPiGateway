@@ -22,7 +22,6 @@ public class MessageRouter
 
     private const string TimeoutReply = "抱歉，请求超时了。请简化问题后重试，或稍后再试。";
     private const string ErrorReply = "处理时遇到错误，请稍后重试。";
-    private const string ComfortReply = "正在处理中，请稍等...";
 
     private const string HelpText =
         "📋 可用命令\n\n" +
@@ -101,16 +100,19 @@ public class MessageRouter
 #pragma warning restore CS4014
             }
 
-            // Route to pi via session manager, monitoring stalls to send comfort replies
+            // Route to pi via session manager, monitoring stalls to send progress updates
             var piTask = _piSessionManager.SendMessageAsync(
                 content, groupId, userId, ct);
 
-            var stallThreshold = TimeSpan.FromSeconds(10);
-            var stallFlag = new StallFlag();
-            var response = await AwaitWithStallDetectionAsync(
-                piTask, stallThreshold,
-                () => SendReplyAsync(eventType, payload, ComfortReply, ct),
-                stallFlag, ct);
+            var progressMessages = new (TimeSpan, string)[]
+            {
+                (TimeSpan.FromSeconds(5),  "🤔 正在思考..."),
+                (TimeSpan.FromSeconds(15), "✍️ 即将生成回复..."),
+                (TimeSpan.FromSeconds(25), "⏳ 还在处理中，请稍等..."),
+            };
+            var response = await AwaitWithProgressAsync(
+                piTask, progressMessages,
+                (msg) => SendReplyAsync(eventType, payload, msg, ct), ct);
 
             var elapsed = DateTimeOffset.UtcNow - startTime;
 
@@ -168,26 +170,37 @@ public class MessageRouter
     /// If the pi process goes quiet for longer than <paramref name="stallThreshold"/>,
     /// the comfort callback fires once to reassure the user.
     /// </summary>
-    private async Task<PiRpcResponse> AwaitWithStallDetectionAsync(
+    private async Task<PiRpcResponse> AwaitWithProgressAsync(
         Task<PiRpcResponse> piTask,
-        TimeSpan stallThreshold,
-        Func<Task> onStall,
-        StallFlag stallFlag,
+        (TimeSpan Delay, string Message)[] progressStages,
+        Func<string, Task> onProgress,
         CancellationToken ct)
     {
+        var nextStageIndex = 0;
+
         while (!ct.IsCancellationRequested)
         {
-            // Compute real inactivity duration since last pi event
+            // Compute time since last pi activity
             var lastActivityTicks = _piSessionManager.LastActivityTicks;
             var inactiveFrom = lastActivityTicks != 0
                 ? new DateTimeOffset(lastActivityTicks, TimeSpan.Zero)
                 : DateTimeOffset.MinValue;
             var inactiveDuration = DateTimeOffset.UtcNow - inactiveFrom;
 
-            // Wait either for pi to finish, or for the next stall check
-            var delay = inactiveDuration < stallThreshold
-                ? stallThreshold - inactiveDuration
-                : stallThreshold;
+            // Determine how long to wait for the next stage
+            TimeSpan delay;
+            if (nextStageIndex < progressStages.Length)
+            {
+                var next = progressStages[nextStageIndex];
+                delay = inactiveDuration < next.Delay
+                    ? next.Delay - inactiveDuration
+                    : TimeSpan.Zero;
+            }
+            else
+            {
+                // No more stages — check every 15s
+                delay = TimeSpan.FromSeconds(15);
+            }
 
             if (delay < TimeSpan.Zero) delay = TimeSpan.Zero;
 
@@ -195,20 +208,21 @@ public class MessageRouter
 
             if (completed == piTask)
             {
-                // Pi responded (or timed out internally)
                 return await piTask;
             }
 
-            // No activity from pi for stallThreshold — send comfort once
-            if (!stallFlag.Sent)
+            // Check if we should send the next progress message
+            inactiveDuration = DateTimeOffset.UtcNow - inactiveFrom;
+            while (nextStageIndex < progressStages.Length
+                   && inactiveDuration >= progressStages[nextStageIndex].Delay)
             {
-                stallFlag.Sent = true;
-                await onStall();
+                await onProgress(progressStages[nextStageIndex].Message);
+                nextStageIndex++;
             }
         }
 
         ct.ThrowIfCancellationRequested();
-        return await piTask; // Should not reach here
+        return await piTask;
     }
 
     /// <summary>
@@ -336,10 +350,3 @@ public class MessageRouter
     }
 }
 
-/// <summary>
-/// Mutable box for a bool flag, used to avoid ref parameters in async methods.
-/// </summary>
-internal class StallFlag
-{
-    public bool Sent { get; set; }
-}

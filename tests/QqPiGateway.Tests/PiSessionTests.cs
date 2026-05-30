@@ -20,12 +20,12 @@ public class PiSessionTests
 
         // Assert
         Assert.Equal("pi", options.Path);
-        Assert.Equal(30, options.TimeoutSeconds);
-        Assert.Equal(120, options.LongTaskTimeoutSeconds);
+        Assert.Equal(120, options.TimeoutSeconds);
+        Assert.Equal(300, options.LongTaskTimeoutSeconds);
         Assert.Equal("claude", options.Provider);
         Assert.Equal(200, options.LongTaskCharThreshold);
-        Assert.Equal(TimeSpan.FromSeconds(30), options.Timeout);
-        Assert.Equal(TimeSpan.FromSeconds(120), options.LongTaskTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(120), options.Timeout);
+        Assert.Equal(TimeSpan.FromSeconds(300), options.LongTaskTimeout);
     }
 
     [Fact]
