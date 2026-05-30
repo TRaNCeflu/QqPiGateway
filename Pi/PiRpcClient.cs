@@ -63,16 +63,17 @@ public class PiRpcClient : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
+        // Determine timeout based on message length
+        var timeout = message.Length < _options.LongTaskCharThreshold
+            ? _options.Timeout
+            : _options.LongTaskTimeout;
+
         await _executionLock.WaitAsync(ct);
         try
         {
             await EnsureProcessRunningAsync(ct);
 
-            // Determine timeout based on message length
-            var timeout = message.Length < _options.LongTaskCharThreshold
-                ? _options.Timeout
-                : _options.LongTaskTimeout;
-
+            // Remaining timeout after lock wait
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeoutCts.CancelAfter(timeout);
             var timeoutToken = timeoutCts.Token;
@@ -107,7 +108,7 @@ public class PiRpcClient : IAsyncDisposable
 
                 return response;
             }
-            catch (TimeoutException) when (!ct.IsCancellationRequested)
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
                 _logger.LogWarning(
                     "Prompt timed out after {Timeout}s, sending abort",
