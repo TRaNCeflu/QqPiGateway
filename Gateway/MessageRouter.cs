@@ -1,0 +1,151 @@
+using Microsoft.Extensions.Logging;
+using QqPiGateway.Pi;
+using QqPiGateway.QQ;
+using QqPiGateway.QQ.Models;
+
+namespace QqPiGateway.Gateway;
+
+/// <summary>
+/// Routes incoming QQ messages to pi RPC and sends responses back.
+/// Acts as the central orchestrator connecting QQ Bot events with pi processing.
+/// </summary>
+public class MessageRouter
+{
+    private readonly PiRpcSessionManager _piSessionManager;
+    private readonly QqApiClient _apiClient;
+    private readonly ILogger<MessageRouter> _logger;
+
+    private const string TimeoutReply = "抱歉，请求超时了。请简化问题后重试，或稍后再试。";
+    private const string ErrorReply = "处理时遇到错误，请稍后重试。";
+
+    public MessageRouter(
+        PiRpcSessionManager piSessionManager,
+        QqApiClient apiClient,
+        ILogger<MessageRouter> logger)
+    {
+        _piSessionManager = piSessionManager;
+        _apiClient = apiClient;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// Process a single QQ message event: route to pi and send reply.
+    /// </summary>
+    /// <param name="eventType">Event type string (C2C_MESSAGE_CREATE or GROUP_AT_MESSAGE_CREATE).</param>
+    /// <param name="payload">Parsed message payload.</param>
+    /// <param name="correlationId">Optional correlation ID for logging.</param>
+    /// <param name="ct">Cancellation token.</param>
+    public async Task RouteMessageAsync(
+        string eventType,
+        QqMessagePayload payload,
+        string? correlationId = null,
+        CancellationToken ct = default)
+    {
+        var messageId = payload.Id;
+        var userId = payload.Author?.Id ?? "unknown";
+        var username = payload.Author?.Username ?? userId;
+        var groupId = payload.GroupId;
+        var content = payload.Content ?? string.Empty;
+
+        using var _ = _logger.BeginScope(new Dictionary<string, object>
+        {
+            ["MessageId"] = messageId,
+            ["UserId"] = userId,
+            ["GroupId"] = groupId ?? "(none)",
+            ["EventType"] = eventType,
+            ["CorrelationId"] = correlationId ?? messageId
+        });
+
+        _logger.LogInformation(
+            "Routing {EventType} from {User} (length: {CharCount} chars)",
+            eventType,
+            username,
+            content.Length);
+
+        var startTime = DateTimeOffset.UtcNow;
+
+        try
+        {
+            // Route to pi via session manager (blocks until response or timeout)
+            var response = await _piSessionManager.SendMessageAsync(
+                content,
+                groupId,
+                userId,
+                ct);
+
+            var elapsed = DateTimeOffset.UtcNow - startTime;
+
+            if (response.TimedOut)
+            {
+                _logger.LogWarning(
+                    "PI response timed out after {DurationMs}ms, sending timeout reply",
+                    (long)elapsed.TotalMilliseconds);
+
+                await SendReplyAsync(eventType, payload, TimeoutReply, ct);
+            }
+            else if (string.IsNullOrWhiteSpace(response.Text))
+            {
+                _logger.LogWarning(
+                    "PI returned empty response after {DurationMs}ms",
+                    (long)elapsed.TotalMilliseconds);
+
+                await SendReplyAsync(eventType, payload, ErrorReply, ct);
+            }
+            else
+            {
+                _logger.LogInformation(
+                    "PI responded in {DurationMs}ms ({CharCount} chars, {ChunkCount} chunks)",
+                    (long)elapsed.TotalMilliseconds,
+                    response.Text.Length,
+                    response.ChunkCount);
+
+                await SendReplyAsync(eventType, payload, response.Text, ct);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            _logger.LogInformation("Message routing cancelled for {MessageId}", messageId);
+        }
+        catch (PiRpcException ex)
+        {
+            _logger.LogError(ex, "PI RPC error routing message {MessageId}: {Error}", messageId, ex.Message);
+            await SendReplyAsync(eventType, payload, ErrorReply, ct);
+        }
+        catch (QqApiException ex)
+        {
+            if (ex.HttpStatusCode != 0) // Network errors don't have HTTP status
+            {
+                _logger.LogError(ex, "API error sending reply for {MessageId}: {StatusCode}", messageId, ex.HttpStatusCode);
+            }
+            else
+            {
+                _logger.LogWarning(ex, "Failed to send reply for {MessageId} (non-fatal)", messageId);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Send a reply message back to the user (C2C) or group.
+    /// </summary>
+    private async Task SendReplyAsync(
+        string eventType,
+        QqMessagePayload payload,
+        string text,
+        CancellationToken ct)
+    {
+        var groupId = payload.GroupId;
+        var userId = payload.Author?.Id;
+        var messageId = payload.Id;
+
+        if (!string.IsNullOrEmpty(groupId))
+        {
+            await _apiClient.SendGroupMessageAsync(groupId, text, messageId, ct);
+            _logger.LogDebug("Reply sent to group {GroupId} (msg: {MsgId})", groupId, messageId);
+        }
+        else if (!string.IsNullOrEmpty(userId))
+        {
+            await _apiClient.SendC2CMessageAsync(userId, text, messageId, ct);
+            _logger.LogDebug("Reply sent to user {UserId} (msg: {MsgId})", userId, messageId);
+        }
+    }
+}

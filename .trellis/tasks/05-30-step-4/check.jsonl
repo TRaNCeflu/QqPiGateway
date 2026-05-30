@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "Check Gateway/ structure and file placement"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Check service patterns, DI registration"}
