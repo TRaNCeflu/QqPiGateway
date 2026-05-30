@@ -228,3 +228,46 @@ Add Serilog file logging with daily rolling (30-day retention), unified console 
 ### Next Steps
 
 - None - task complete
+
+
+## Session 6: 交互优化：命令、进度提示、部署
+
+**Date**: 2026-05-30
+**Task**: 交互优化：命令、进度提示、部署
+**Branch**: `main`
+
+### Summary
+
+Pi RPC 修复（Error反序列化、超时崩溃）+ 内置命令（/help /model /new /status /ping）+ stall检测多级进度提示（5s/15s/25s）+ typing指示器 + pi工作目录隔离 + 超时延长(120s/300s) + 部署文档skill + 发布到~/customApplication/qqpi + 默认模型改为deepseek-v4-flash
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `74a3522` | (see git log) |
+| `8b88cc9` | (see git log) |
+| `f97b6ba` | (see git log) |
+| `a917573` | (see git log) |
+| `914b348` | (see git log) |
+| `0b1e266` | (see git log) |
+| `33c8c0c` | (see git log) |
+| `06590b9` | (see git log) |
+| `16497a2` | (see git log) |
+| `dcd90de` | (see git log) |
+| `f16367a` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
