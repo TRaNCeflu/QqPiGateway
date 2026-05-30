@@ -32,6 +32,9 @@ public class PiRpcClient : IAsyncDisposable
     // Response aggregation
     private volatile ResponseCollector? _activeCollector;
 
+    // Session deduplication: skip switch_session if already on the same session
+    private string? _lastSessionKey;
+
     // Runtime overrides (set by /model command, take precedence over config)
     private string? _overriddenProvider;
     private string? _overriddenModel;
@@ -100,12 +103,15 @@ public class PiRpcClient : IAsyncDisposable
             timeoutCts.CancelAfter(timeout);
             var timeoutToken = timeoutCts.Token;
 
-            // Switch session if provided
-            if (!string.IsNullOrEmpty(sessionKey))
+            // Switch session if provided and different from last call.
+            // pi's switch_session on an already-active session can cause
+            // the RPC state machine to hang on subsequent prompts.
+            if (!string.IsNullOrEmpty(sessionKey) && sessionKey != _lastSessionKey)
             {
                 var sessionPath = ResolveSessionPath(sessionKey);
                 await WriteCommandAsync(PiRpcCommand.SwitchSession(sessionPath), timeoutToken);
                 _logger.LogDebug("Switched to session {SessionPath}", sessionPath);
+                _lastSessionKey = sessionKey;
             }
 
             // Set up response collector
@@ -139,6 +145,11 @@ public class PiRpcClient : IAsyncDisposable
                 // Send abort (best-effort, don't wait)
                 try { await WriteCommandAsync(PiRpcCommand.Abort(), CancellationToken.None); }
                 catch { /* ignore abort errors */ }
+
+                // Kill the stale process so the next request starts fresh.
+                // The process is likely in a bad state after a timeout.
+                try { await ShutdownAsync(); }
+                catch { /* best-effort; next EnsureProcessRunningAsync starts fresh */ }
 
                 return new PiRpcResponse
                 {
@@ -211,20 +222,30 @@ public class PiRpcClient : IAsyncDisposable
     }
 
     /// <summary>
-    /// Ensure the pi process is running. Starts it if needed (lazy start).
+    /// Ensure the pi process is running and the read loop is alive.
+    /// All _process access is under _processLock to avoid racing with
+    /// OnProcessExited or ShutdownAsync (which can dispose _process
+    /// between _process.Dispose() and _process = null, making the
+    /// null-conditional _process is { HasExited: false } throw).
     /// </summary>
     private async Task EnsureProcessRunningAsync(CancellationToken ct)
     {
-        if (_process is { HasExited: false })
-            return;
-
         await _processLock.WaitAsync(ct);
         try
         {
-            // Double-check after acquiring lock
-            if (_process is { HasExited: false })
+            if (_process is { HasExited: false } && _readLoopTask is not { IsCompleted: true })
                 return;
 
+            string? reason;
+            if (_process is null)
+                reason = "process not yet started";
+            else if (_process.HasExited)
+                reason = "process has exited";
+            else
+                reason = "read loop has exited";
+            _logger.LogWarning("pi RPC {Reason}, (re)starting process", reason);
+
+            CleanupProcess();
             await StartProcessAsync(ct);
         }
         finally
@@ -300,6 +321,10 @@ public class PiRpcClient : IAsyncDisposable
 
         // Log stderr asynchronously
         var stderrTask = ReadStderrAsync(_process.StandardError, ct);
+
+        // New process means all session state is gone, reset tracking
+        _lastSessionKey = null;
+        _lastActivityTicks = 0;
 
         // Start read loop for stdout JSONL
         _internalCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -542,33 +567,42 @@ public class PiRpcClient : IAsyncDisposable
         if (_disposed) return;
         _logger.LogInformation("Shutting down pi RPC process");
 
-        _internalCts?.Cancel();
+        // Atomically take ownership of the CTS and release it, so a concurrent
+        // OnProcessExited -> StartProcessAsync won't have its fresh CTS canceled.
+        var oldCts = Interlocked.Exchange(ref _internalCts, null);
+        oldCts?.Cancel();
+        oldCts?.Dispose();
 
-        if (_process is { HasExited: false })
+        // Serialize with EnsureProcessRunningAsync / OnProcessExited so that
+        // _process is never read while in the disposed-but-not-yet-null window.
+        await _processLock.WaitAsync(CancellationToken.None);
+        try
         {
-            try
+            if (_process is { HasExited: false })
             {
-                // Send EOF to stdin for graceful shutdown
-                _stdinWriter?.Close();
-            }
-            catch { /* ignore */ }
+                try { _stdinWriter?.Close(); }
+                catch { /* ignore */ }
 
-            // Wait for process to exit
-            try
-            {
-                if (!_process.WaitForExit((int)ShutdownTimeout.TotalMilliseconds))
+                try
                 {
-                    _logger.LogWarning("pi RPC process did not exit gracefully, killing");
-                    _process.Kill(entireProcessTree: true);
+                    if (!_process.WaitForExit((int)ShutdownTimeout.TotalMilliseconds))
+                    {
+                        _logger.LogWarning("pi RPC process did not exit gracefully, killing");
+                        _process.Kill(entireProcessTree: true);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error during pi process shutdown");
                 }
             }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error during pi process shutdown");
-            }
-        }
 
-        CleanupProcess();
+            CleanupProcess();
+        }
+        finally
+        {
+            _processLock.Release();
+        }
 
         _logger.LogInformation("pi RPC process shut down");
     }

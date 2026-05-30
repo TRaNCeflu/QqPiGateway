@@ -29,6 +29,7 @@ Tech stack:
 | [Error Handling](./error-handling.md) | Error types, handling strategies | ✅ Filled |
 | [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | ✅ Filled |
 | [Logging Guidelines](./logging-guidelines.md) | Structured logging, log levels | ✅ Filled |
+| [Pi RPC Client](./pi-rpc-client.md) | Sub-process lifecycle, JSONL protocol, second-prompt hang fix | ✅ Filled |
 
 ---
 

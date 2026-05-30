@@ -112,7 +112,11 @@ public class MessageRouter
             };
             var response = await AwaitWithProgressAsync(
                 piTask, progressMessages,
-                (msg) => SendReplyAsync(eventType, payload, msg, ct), ct);
+                // Progress messages must NOT include replyToMsgId, otherwise
+                // QQ Bot dedup (code 40054005) rejects the final pi response
+                // as a duplicate since both use the same original message ID.
+                (msg) => SendProgressReplyAsync(eventType, payload, msg, ct),
+                ct, startTime);
 
             var elapsed = DateTimeOffset.UtcNow - startTime;
 
@@ -167,24 +171,31 @@ public class MessageRouter
 
     /// <summary>
     /// Await a pi response task while monitoring for stalls.
-    /// If the pi process goes quiet for longer than <paramref name="stallThreshold"/>,
-    /// the comfort callback fires once to reassure the user.
+    /// Comfort messages are sent at defined intervals relative to the
+    /// request start time, so previous requests' pi activity doesn't
+    /// cause early progress firings on the current request.
     /// </summary>
     private async Task<PiRpcResponse> AwaitWithProgressAsync(
         Task<PiRpcResponse> piTask,
         (TimeSpan Delay, string Message)[] progressStages,
         Func<string, Task> onProgress,
-        CancellationToken ct)
+        CancellationToken ct,
+        DateTimeOffset requestStartTime)
     {
         var nextStageIndex = 0;
 
         while (!ct.IsCancellationRequested)
         {
-            // Compute time since last pi activity
+            // Compute time since last pi activity, using the request start
+            // time as a floor.  This prevents stale _lastActivityTicks from
+            // a previous request causing progress messages to fire too early.
             var lastActivityTicks = _piSessionManager.LastActivityTicks;
-            var inactiveFrom = lastActivityTicks != 0
+            var lastEventTime = lastActivityTicks != 0
                 ? new DateTimeOffset(lastActivityTicks, TimeSpan.Zero)
-                : DateTimeOffset.MinValue;
+                : requestStartTime;
+            var inactiveFrom = lastEventTime > requestStartTime
+                ? lastEventTime
+                : requestStartTime;
             var inactiveDuration = DateTimeOffset.UtcNow - inactiveFrom;
 
             // Determine how long to wait for the next stage
@@ -321,6 +332,31 @@ public class MessageRouter
                 await SendReplyAsync(eventType, payload,
                     $"未知命令: {command}\n\n发送 /help 查看可用命令列表。", ct);
                 return true;
+        }
+    }
+
+    /// <summary>
+    /// Send a progress/comfort reply without replyToMsgId to avoid QQ Bot
+    /// message dedup (40054005) with the final pi response.
+    /// </summary>
+    private async Task SendProgressReplyAsync(
+        string eventType,
+        QqMessagePayload payload,
+        string text,
+        CancellationToken ct)
+    {
+        var groupId = payload.GroupId;
+        var userId = payload.Author?.Id;
+
+        if (!string.IsNullOrEmpty(groupId))
+        {
+            await _apiClient.SendGroupMessageAsync(groupId, text, null, ct);
+            _logger.LogDebug("Progress reply sent to group {GroupId}", groupId);
+        }
+        else if (!string.IsNullOrEmpty(userId))
+        {
+            await _apiClient.SendC2CMessageAsync(userId, text, null, ct);
+            _logger.LogDebug("Progress reply sent to user {UserId}", userId);
         }
     }
 
