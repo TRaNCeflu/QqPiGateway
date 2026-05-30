@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using QqPiGateway.Pi;
+using QqPiGateway.Pi.Models;
 using QqPiGateway.QQ;
 using QqPiGateway.QQ.Models;
 
@@ -21,6 +22,7 @@ public class MessageRouter
 
     private const string TimeoutReply = "抱歉，请求超时了。请简化问题后重试，或稍后再试。";
     private const string ErrorReply = "处理时遇到错误，请稍后重试。";
+    private const string ComfortReply = "正在处理中，请稍等...";
 
     private const string HelpText =
         "📋 可用命令\n\n" +
@@ -99,12 +101,16 @@ public class MessageRouter
 #pragma warning restore CS4014
             }
 
-            // Route to pi via session manager (blocks until response or timeout)
-            var response = await _piSessionManager.SendMessageAsync(
-                content,
-                groupId,
-                userId,
-                ct);
+            // Route to pi via session manager, monitoring stalls to send comfort replies
+            var piTask = _piSessionManager.SendMessageAsync(
+                content, groupId, userId, ct);
+
+            var stallThreshold = TimeSpan.FromSeconds(10);
+            var stallFlag = new StallFlag();
+            var response = await AwaitWithStallDetectionAsync(
+                piTask, stallThreshold,
+                () => SendReplyAsync(eventType, payload, ComfortReply, ct),
+                stallFlag, ct);
 
             var elapsed = DateTimeOffset.UtcNow - startTime;
 
@@ -155,6 +161,54 @@ public class MessageRouter
                 _logger.LogWarning(ex, "Failed to send reply for {MessageId} (non-fatal)", messageId);
             }
         }
+    }
+
+    /// <summary>
+    /// Await a pi response task while monitoring for stalls.
+    /// If the pi process goes quiet for longer than <paramref name="stallThreshold"/>,
+    /// the comfort callback fires once to reassure the user.
+    /// </summary>
+    private async Task<PiRpcResponse> AwaitWithStallDetectionAsync(
+        Task<PiRpcResponse> piTask,
+        TimeSpan stallThreshold,
+        Func<Task> onStall,
+        StallFlag stallFlag,
+        CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            // Compute real inactivity duration since last pi event
+            var lastActivityTicks = _piSessionManager.LastActivityTicks;
+            var inactiveFrom = lastActivityTicks != 0
+                ? new DateTimeOffset(lastActivityTicks, TimeSpan.Zero)
+                : DateTimeOffset.MinValue;
+            var inactiveDuration = DateTimeOffset.UtcNow - inactiveFrom;
+
+            // Wait either for pi to finish, or for the next stall check
+            var delay = inactiveDuration < stallThreshold
+                ? stallThreshold - inactiveDuration
+                : stallThreshold;
+
+            if (delay < TimeSpan.Zero) delay = TimeSpan.Zero;
+
+            var completed = await Task.WhenAny(piTask, Task.Delay(delay, ct));
+
+            if (completed == piTask)
+            {
+                // Pi responded (or timed out internally)
+                return await piTask;
+            }
+
+            // No activity from pi for stallThreshold — send comfort once
+            if (!stallFlag.Sent)
+            {
+                stallFlag.Sent = true;
+                await onStall();
+            }
+        }
+
+        ct.ThrowIfCancellationRequested();
+        return await piTask; // Should not reach here
     }
 
     /// <summary>
@@ -280,4 +334,12 @@ public class MessageRouter
             _logger.LogDebug("Reply sent to user {UserId} (msg: {MsgId})", userId, messageId);
         }
     }
+}
+
+/// <summary>
+/// Mutable box for a bool flag, used to avoid ref parameters in async methods.
+/// </summary>
+internal class StallFlag
+{
+    public bool Sent { get; set; }
 }

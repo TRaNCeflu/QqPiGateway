@@ -115,6 +115,9 @@ public class PiRpcSessionManager
     /// <summary>Current effective model name.</summary>
     public string CurrentModel => _rpcClient.EffectiveModel;
 
+    /// <summary>UTC ticks of the last event received from pi (for stall detection).</summary>
+    public long LastActivityTicks => _rpcClient.LastActivityTicks;
+
     private static string TruncateContent(string? content, int maxLength)
     {
         if (string.IsNullOrEmpty(content)) return "(empty)";

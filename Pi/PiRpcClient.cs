@@ -42,6 +42,18 @@ public class PiRpcClient : IAsyncDisposable
     /// <summary>Effective model (override ?? config).</summary>
     public string EffectiveModel => _overriddenModel ?? _options.Model;
 
+    // Activity tracking for stall detection
+    private long _lastActivityTicks;
+
+    /// <summary>UTC ticks of the last event received from pi. Used for stall detection.</summary>
+    public long LastActivityTicks => _lastActivityTicks;
+
+    /// <summary>UTC time of the last event received from pi.</summary>
+    public DateTimeOffset LastActivityTime =>
+        _lastActivityTicks != 0
+            ? new DateTimeOffset(_lastActivityTicks, TimeSpan.Zero)
+            : DateTimeOffset.MinValue;
+
     // Restart tracking
     private int _restartCount;
     private const int MaxRestartAttempts = 3;
@@ -358,6 +370,9 @@ public class PiRpcClient : IAsyncDisposable
     /// </summary>
     private Task HandleEventAsync(PiRpcEvent evt)
     {
+        // Track last activity for stall detection
+        _lastActivityTicks = DateTimeOffset.UtcNow.Ticks;
+
         switch (evt.Type)
         {
             case PiRpcEventTypes.AgentStart:
