@@ -1,6 +1,5 @@
 using QqPiGateway.Gateway;
 using QqPiGateway.QQ.Models;
-using Xunit;
 
 namespace QqPiGateway.Tests;
 
