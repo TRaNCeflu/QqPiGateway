@@ -162,3 +162,36 @@ Fixed QQ Bot QR scan 404 by replacing broken QR authorization with AppID/ClientS
 ### Next Steps
 
 - None - task complete
+
+
+## Session 4: 提交 pi RPC 修复
+
+**Date**: 2026-05-30
+**Task**: 提交 pi RPC 修复
+**Branch**: `main`
+
+### Summary
+
+Fix pi RPC client: StreamReader concurrent read conflict, extension_ui_request deserialization, agent_start startup deadlock, update default provider/model to deepseek
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `26ffbe1` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete

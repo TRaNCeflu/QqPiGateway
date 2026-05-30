@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 3
+- **Total Sessions**: 4
 - **Last Active**: 2026-05-30
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~164 | Active |
+| `journal-1.md` | ~197 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 4 | 2026-05-30 | 提交 pi RPC 修复 | `26ffbe1` | `main` |
 | 3 | 2026-05-30 | 扫码授权 404 修复 | `b3bae1d` | `main` |
 | 2 | 2026-05-30 | Step 2-4: QQ Bot WebSocket + pi RPC + 消息路由 | `a36f5be`, `6386821`, `1700313`, `002a876` | `main` |
 | 1 | 2026-05-30 | Phase 1 Implement + QQ Gateway Step 1 | <no-git-repo> | `-` |
