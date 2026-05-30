@@ -180,6 +180,45 @@ public class QqApiClient
     }
 
     /// <summary>
+    /// Send a typing indicator ("对方正在输入...") to a C2C user.
+    /// Only works for C2C; silently ignored for groups.
+    /// </summary>
+    public async Task SendTypingIndicatorAsync(
+        string userId,
+        string? replyToMsgId = null,
+        CancellationToken ct = default)
+    {
+        var url = string.Format(C2cMessageTemplate, userId);
+        var request = new QqSendMessageRequest
+        {
+            Content = string.Empty,
+            MsgType = 6,
+            MsgId = replyToMsgId,
+            InputNotify = new QqInputNotify()
+        };
+
+        var token = await _authClient.GetAccessTokenAsync(ct);
+        var httpClient = CreateClientWithToken(token);
+
+        try
+        {
+            var jsonContent = JsonContent.Create(request, QqJsonContext.Default.QqSendMessageRequest);
+            using var response = await httpClient.PostAsync(url, jsonContent, ct);
+            // Typing indicator is best-effort; log failures at debug level
+            if (!response.IsSuccessStatusCode && _logger.IsEnabled(LogLevel.Debug))
+            {
+                var errorBody = await response.Content.ReadAsStringAsync(ct);
+                _logger.LogDebug("Typing indicator returned {StatusCode}: {Error}",
+                    (int)response.StatusCode, errorBody);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Failed to send typing indicator (non-fatal)");
+        }
+    }
+
+    /// <summary>
     /// Create an HttpClient with a specific token.
     /// </summary>
     private HttpClient CreateClientWithToken(string token)

@@ -21,6 +21,23 @@ public record QqSendMessageRequest
 
     [JsonPropertyName("msg_seq")]
     public uint? MsgSeq { get; init; }
+
+    [JsonPropertyName("input_notify")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public QqInputNotify? InputNotify { get; init; }
+}
+
+/// <summary>
+/// Typing indicator payload for msg_type=6.
+/// Shows "对方正在输入..." in QQ.
+/// </summary>
+public record QqInputNotify
+{
+    [JsonPropertyName("input_type")]
+    public int InputType { get; init; } = 1;
+
+    [JsonPropertyName("input_second")]
+    public int InputSecond { get; init; } = 60;
 }
 
 /// <summary>

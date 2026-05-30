@@ -63,7 +63,7 @@ public class MessageRouter
         var groupId = payload.GroupId;
         var content = payload.Content ?? string.Empty;
 
-        using var _ = _logger.BeginScope(new Dictionary<string, object>
+        using var scope = _logger.BeginScope(new Dictionary<string, object>
         {
             ["MessageId"] = messageId,
             ["UserId"] = userId,
@@ -88,6 +88,15 @@ public class MessageRouter
                 var handled = await HandleCommandAsync(eventType, payload, content, ct);
                 if (handled)
                     return;
+            }
+
+            // Send typing indicator (C2C only) to show "对方正在输入..."
+            if (!string.IsNullOrEmpty(userId) && string.IsNullOrEmpty(groupId))
+            {
+                // Fire-and-forget typing indicator
+#pragma warning disable CS4014
+                Task.Run(() => SendTypingIndicatorBestEffortAsync(userId, messageId, ct), CancellationToken.None);
+#pragma warning restore CS4014
             }
 
             // Route to pi via session manager (blocks until response or timeout)
@@ -145,6 +154,22 @@ public class MessageRouter
             {
                 _logger.LogWarning(ex, "Failed to send reply for {MessageId} (non-fatal)", messageId);
             }
+        }
+    }
+
+    /// <summary>
+    /// Fire-and-forget the typing indicator. Failures are silently ignored.
+    /// </summary>
+    private async Task SendTypingIndicatorBestEffortAsync(
+        string userId, string? messageId, CancellationToken ct)
+    {
+        try
+        {
+            await _apiClient.SendTypingIndicatorAsync(userId, messageId, ct);
+        }
+        catch
+        {
+            // Best-effort — typing indicator is purely cosmetic
         }
     }
 

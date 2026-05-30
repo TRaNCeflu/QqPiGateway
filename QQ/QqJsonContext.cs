@@ -19,6 +19,7 @@ namespace QqPiGateway.QQ;
 [JsonSerializable(typeof(QqGatewayData))]
 [JsonSerializable(typeof(QqSendMessageRequest))]
 [JsonSerializable(typeof(QqSendMessageResponse))]
+[JsonSerializable(typeof(QqInputNotify))]
 internal partial class QqJsonContext : JsonSerializerContext
 {
 }
