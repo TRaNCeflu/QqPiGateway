@@ -11,11 +11,13 @@ public class PiRpcOptions
     /// <summary>Path to the pi CLI executable. Default: "pi".</summary>
     public string Path { get; set; } = "pi";
 
-    /// <summary>Timeout for normal (short) prompts, in seconds. Default: 30.</summary>
-    public int TimeoutSeconds { get; set; } = 30;
+    /// <summary>Timeout for normal prompts, in seconds. Default: 120.
+    /// Can be safely set long because stall detection sends a comfort
+    /// reply to the user after 10s of inactivity.</summary>
+    public int TimeoutSeconds { get; set; } = 120;
 
-    /// <summary>Timeout for long/complex prompts, in seconds. Default: 120.</summary>
-    public int LongTaskTimeoutSeconds { get; set; } = 120;
+    /// <summary>Timeout for long/complex prompts, in seconds. Default: 300.</summary>
+    public int LongTaskTimeoutSeconds { get; set; } = 300;
 
     /// <summary>Custom session directory. Empty = use pi default.</summary>
     public string SessionDir { get; set; } = "";
