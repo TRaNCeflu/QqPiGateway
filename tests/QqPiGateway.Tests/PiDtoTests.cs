@@ -157,8 +157,9 @@ public class PiDtoTests
         Assert.NotNull(evt);
         Assert.Equal("error", evt.Type);
         Assert.NotNull(evt.Error);
-        Assert.Equal("Something went wrong", evt.Error.Message);
-        Assert.Equal("INTERNAL_ERROR", evt.Error.Code);
+        Assert.Equal(JsonValueKind.Object, evt.Error.Value.ValueKind);
+        Assert.Equal("Something went wrong", evt.Error.Value.GetProperty("message").GetString());
+        Assert.Equal("INTERNAL_ERROR", evt.Error.Value.GetProperty("code").GetString());
     }
 
     [Fact]

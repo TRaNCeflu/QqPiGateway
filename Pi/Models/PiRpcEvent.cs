@@ -39,7 +39,7 @@ public record PiRpcEvent
 
     [JsonPropertyName("error")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public PiRpcErrorInfo? Error { get; init; }
+    public System.Text.Json.JsonElement? Error { get; init; }
 
     /// <summary>Whether this is a text_delta assistant event.</summary>
     public bool IsTextDelta =>

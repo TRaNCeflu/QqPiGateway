@@ -314,7 +314,7 @@ public class PiRpcClient : IAsyncDisposable
                 break;
 
             case PiRpcEventTypes.Error:
-                var errorMsg = evt.Error?.Message ?? "Unknown pi RPC error";
+                var errorMsg = ExtractErrorString(evt.Error);
                 _logger.LogError("pi RPC error: {Error}", errorMsg);
                 _activeCollector?.TrySetException(new PiRpcException(errorMsg));
                 break;
@@ -488,6 +488,21 @@ public class PiRpcClient : IAsyncDisposable
         CleanupProcess();
 
         _logger.LogInformation("pi RPC process shut down");
+    }
+
+    /// <summary>
+    /// Extract error message string from a JsonElement that may be a string or an object.
+    /// </summary>
+    private static string ExtractErrorString(System.Text.Json.JsonElement? error)
+    {
+        if (error is null) return "Unknown pi RPC error";
+        if (error.Value.ValueKind == System.Text.Json.JsonValueKind.String)
+            return error.Value.GetString() ?? "Unknown pi RPC error";
+        if (error.Value.ValueKind == System.Text.Json.JsonValueKind.Object
+            && error.Value.TryGetProperty("message", out var msg)
+            && msg.ValueKind == System.Text.Json.JsonValueKind.String)
+            return msg.GetString() ?? "Unknown pi RPC error";
+        return "Unknown pi RPC error";
     }
 
     /// <summary>
