@@ -203,7 +203,7 @@ public class MessageRouter
 
                     await _piSessionManager.SetModelAndRestartAsync(provider, model, ct);
                     await SendReplyAsync(eventType, payload,
-                        $"✅ 模型已切换至 {provider}/{model}，将在下次对话生效", ct);
+                        $"✅ 模型已切换至 {provider}/{model}，下一条消息生效（同一会话内）", ct);
                 }
                 return true;
 
