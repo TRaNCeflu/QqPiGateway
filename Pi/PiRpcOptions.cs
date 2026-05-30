@@ -25,8 +25,8 @@ public class PiRpcOptions
     /// <summary>LLM provider name. Default: "claude".</summary>
     public string Provider { get; set; } = "claude";
 
-    /// <summary>Model name. Default: "claude-sonnet-4-20250514".</summary>
-    public string Model { get; set; } = "claude-sonnet-4-20250514";
+    /// <summary>Model name. Default: "deepseek-v4-flash".</summary>
+    public string Model { get; set; } = "deepseek-v4-flash";
 
     /// <summary>Get the short message timeout as TimeSpan.</summary>
     public TimeSpan Timeout => TimeSpan.FromSeconds(TimeoutSeconds);
