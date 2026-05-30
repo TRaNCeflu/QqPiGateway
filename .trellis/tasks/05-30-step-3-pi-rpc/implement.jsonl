@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "PiRpcException definition pattern and process error handling"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "Pi/ module directory layout and naming conventions"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Async patterns, CancellationToken, Process management, forbidden patterns"}
+{"file": ".trellis/spec/backend/logging-guidelines.md", "reason": "Structured logging for process lifecycle events"}
+{"file": ".trellis/spec/backend/index.md", "reason": "Pre-development checklist"}
+{"file": ".trellis/tasks/05-30-step-3-pi-rpc/research/pi-rpc-protocol.md", "reason": "pi RPC JSONL protocol format, command/event types, session management"}

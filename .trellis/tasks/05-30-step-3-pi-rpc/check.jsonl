@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Verify PiRpcException matches spec patterns"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "Verify Pi/ module structure and naming"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Check CancellationToken, Process resource cleanup, forbidden patterns"}
+{"file": ".trellis/spec/backend/logging-guidelines.md", "reason": "Check structured logging compliance"}
+{"file": ".trellis/tasks/05-30-step-3-pi-rpc/research/pi-rpc-protocol.md", "reason": "Verify JSONL protocol correctness, event types, command formats"}

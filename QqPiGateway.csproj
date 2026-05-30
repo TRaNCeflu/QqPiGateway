@@ -22,8 +22,8 @@
 
   <!-- Exclude test project from main compilation -->
   <ItemGroup>
-    <Compile Remove="QqPiGateway.Tests/**/*.cs" />
-    <None Include="QqPiGateway.Tests/**/*.cs" />
+    <Compile Remove="tests/**/*.cs" />
+    <None Include="tests/**/*.cs" />
   </ItemGroup>
 
   <ItemGroup>
