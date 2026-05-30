@@ -195,3 +195,36 @@ Fix pi RPC client: StreamReader concurrent read conflict, extension_ui_request d
 ### Next Steps
 
 - None - task complete
+
+
+## Session 5: 添加 Serilog 文件日志
+
+**Date**: 2026-05-30
+**Task**: 添加 Serilog 文件日志
+**Branch**: `main`
+
+### Summary
+
+Add Serilog file logging with daily rolling (30-day retention), unified console output format, fix PiDtoTests for JsonElement? type change
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `f11b37fdf0868d947b00576928eb73325b199b0a` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
