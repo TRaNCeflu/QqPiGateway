@@ -1,0 +1,7 @@
+{"file": ".trellis/tasks/05-30-qq-gateway-implementation/research/pi-rpc-protocol.md", "reason": "pi RPC protocol: commands, events, streaming, session isolation"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Exception hierarchy, recovery patterns for QQ/pi APIs"}
+{"file": ".trellis/spec/backend/logging-guidelines.md", "reason": "Structured logging conventions for gateway"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Required/forbidden patterns, async conventions"}
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend pre-dev checklist, tech stack, and quality verification"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "Persistence patterns (auth.json, no DB)"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "Project module layout and naming conventions"}

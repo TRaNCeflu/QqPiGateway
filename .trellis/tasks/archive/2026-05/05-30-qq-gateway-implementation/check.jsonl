@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Quality Check section, Pre-Development Checklist"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Code review checklist, testing requirements, forbidden/required patterns"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Verify exception hierarchy and recovery patterns"}
+{"file": ".trellis/spec/backend/logging-guidelines.md", "reason": "Verify structured logging compliance"}
+{"file": ".trellis/tasks/05-30-qq-gateway-implementation/research/pi-rpc-protocol.md", "reason": "Verify pi RPC protocol implementation correctness"}
+{"file": ".trellis/tasks/05-30-qq-gateway-implementation/research/qq-bot-api-protocol.md", "reason": "Verify QQ Bot API protocol implementation correctness"}

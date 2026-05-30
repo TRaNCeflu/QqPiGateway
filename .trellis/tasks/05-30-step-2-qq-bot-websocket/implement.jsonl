@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Exception types QqApiException/QqConnectionException must be properly defined per spec"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "QQ/ module directory layout and naming conventions"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Async patterns, CancellationToken propagation, forbidden patterns"}
+{"file": ".trellis/spec/backend/logging-guidelines.md", "reason": "Structured logging format and levels for WebSocket/heartbeat/event logging"}
+{"file": ".trellis/spec/backend/index.md", "reason": "Pre-development checklist and overall backend conventions"}
+{"file": ".trellis/tasks/05-30-step-2-qq-bot-websocket/research/websocket-protocol.md", "reason": "QQ Bot API v2 WebSocket frame formats, opcodes, heartbeat, resume, close codes"}

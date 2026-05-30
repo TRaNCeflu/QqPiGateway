@@ -1,0 +1,95 @@
+# Journal - your-name (Part 1)
+
+> AI development session journal
+> Started: 2026-05-30
+
+---
+
+
+
+## Session 1: Phase 1 Implement + QQ Gateway Step 1
+
+**Date**: 2026-05-30
+**Task**: Phase 1 Implement + QQ Gateway Step 1
+
+### Summary
+
+Completed two tasks:\n1. Bootstrap Guidelines: filled all .trellis/spec/ backend + frontend spec files with project-specific conventions for .NET C# ASP.NET Core\n2. QQ Gateway Step 1: created QrAuthService with AES-256-GCM QR auth flow, QRCoder ASCII+PNG display, credential persistence; passed Code Review (5 issues fixed)
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `<no-git-repo>` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
+
+---
+
+## Session 2: Step 2 — QQ Bot WebSocket 客户端
+
+**Date**: 2026-05-30
+**Task**: Step 2: QQ Bot WebSocket 客户端
+
+### Summary
+
+完成了 Step 2: QQ Bot WebSocket 客户端模块。实现了 WebSocket 长连接、OAuth Token 管理、消息发送 REST API、自动重连、心跳维持等核心功能，以及 17 个单元测试。
+
+### Created Files
+
+| File | Description |
+|------|-------------|
+| `QQ/QqAuthClient.cs` | OAuth 2.0 Token 管理：获取、缓存、过期前 15s 自动刷新、防并发、10 次失败终止 |
+| `QQ/QqBotClient.cs` | WebSocket 客户端：连接、HELLO→IDENTIFY→READY、心跳、Channel 事件、自动重连、Resume、致命 close code 处理 |
+| `QQ/QqApiClient.cs` | REST API 客户端：Gateway URL 获取、C2C/群聊消息发送、引用回复 |
+| `QQ/QqExceptions.cs` | 异常类型：QqApiException、QqConnectionException（含 ShouldReconnect 标记） |
+| `QQ/QqJsonContext.cs` | System.Text.Json source generator 上下文 |
+| `QQ/QqServiceCollectionExtensions.cs` | DI 注册扩展方法 |
+| `QQ/Models/QqAuthToken.cs` | Token 请求/响应 DTO |
+| `QQ/Models/QqEvent.cs` | WebSocket 事件 envelope + DISPATCH payloads |
+| `QQ/Models/QqMessage.cs` | 发送消息请求/响应 DTO |
+
+### Modified Files
+
+| File | Changes |
+|------|---------|
+| `Program.cs` | 集成 QQ Bot 服务：获取 credentials → 注册 QQ 服务 → 启动 WebSocket → 消费事件（echo） |
+| `QqPiGateway.csproj` | 添加 InternalsVisibleTo 供测试使用 |
+
+### Test Files
+
+| File | Description |
+|------|-------------|
+| `QqDtoTests.cs` | 11 个 DTO 序列化/反序列化测试 |
+| `QqAuthClientTests.cs` | 6 个 Token 管理测试（缓存、并发、错误处理、自动刷新） |
+
+### Design Decisions
+
+- 事件暴露：Channel&lt;QqEvent&gt;（System.Threading.Tasks.Channels），支持背压
+- 重连：指数退避 1s→2s→4s→8s→16s，最多 5 次
+- 心跳丢失：3 次 ACK 未收到 → 触发重连
+- Token 刷新：过期前 15s（±500ms 随机化）
+- WebSocket：ClientWebSocket（内置库，无第三方依赖）
+
+### Build & Test
+
+- Main project: `dotnet build` — 0 errors, 0 warnings
+- Tests: 17/17 passed
+
+### Status
+
+[OK] **Completed (implementation phase)** — ready for trellis-check + complete
