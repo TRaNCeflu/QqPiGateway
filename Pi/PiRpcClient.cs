@@ -240,10 +240,16 @@ public class PiRpcClient : IAsyncDisposable
             args.Add(_options.SessionDir);
         }
 
+        var workDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            ".qqpi");
+        Directory.CreateDirectory(workDir);
+
         var psi = new ProcessStartInfo
         {
             FileName = _options.Path,
             Arguments = string.Join(" ", args),
+            WorkingDirectory = workDir,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
