@@ -1,4 +1,6 @@
+using System.Text;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using QqPiGateway.Pi;
 using QqPiGateway.QQ;
 using QqPiGateway.QQ.Models;
@@ -15,17 +17,31 @@ public class MessageRouter
     private readonly QqApiClient _apiClient;
     private readonly ILogger<MessageRouter> _logger;
 
+    private readonly PiRpcOptions _options;
+
     private const string TimeoutReply = "抱歉，请求超时了。请简化问题后重试，或稍后再试。";
     private const string ErrorReply = "处理时遇到错误，请稍后重试。";
+
+    private const string HelpText =
+        "📋 可用命令\n\n" +
+        "/help      — 显示此帮助\n" +
+        "/model     — 查看当前模型\n" +
+        "/model <名称> — 切换模型\n" +
+        "/new       — 重置会话，开始新对话\n" +
+        "/status    — 查看运行状态\n" +
+        "/ping      — 连通性测试\n\n" +
+        "其他消息直接发送给 AI 处理。";
 
     public MessageRouter(
         PiRpcSessionManager piSessionManager,
         QqApiClient apiClient,
-        ILogger<MessageRouter> logger)
+        ILogger<MessageRouter> logger,
+        IOptions<PiRpcOptions> options)
     {
         _piSessionManager = piSessionManager;
         _apiClient = apiClient;
         _logger = logger;
+        _options = options.Value;
     }
 
     /// <summary>
@@ -134,6 +150,7 @@ public class MessageRouter
 
     /// <summary>
     /// Handle a built-in command. Returns true if the command was handled.
+    /// All / commands are intercepted locally — unknown ones show usage.
     /// </summary>
     private async Task<bool> HandleCommandAsync(
         string eventType,
@@ -146,10 +163,14 @@ public class MessageRouter
 
         switch (command)
         {
+            case "/help":
+                await SendReplyAsync(eventType, payload, HelpText, ct);
+                return true;
+
             case "/new":
                 await _piSessionManager.NewSessionAsync(ct);
                 await SendReplyAsync(eventType, payload,
-                    "会话已重置，开始新的对话。", ct);
+                    "✅ 会话已重置，开始新的对话。", ct);
                 return true;
 
             case "/model":
@@ -161,7 +182,7 @@ public class MessageRouter
                         $"可用模型:\n" +
                         $"- deepseek/deepseek-v4-flash\n" +
                         $"- deepseek/deepseek-v4-pro\n\n" +
-                        $"使用 /model &lt;provider/model&gt; 切换模型。", ct);
+                        $"使用 /model &lt;provider/model&gt; 切换模型", ct);
                 }
                 else
                 {
@@ -176,20 +197,37 @@ public class MessageRouter
                     }
                     else
                     {
-                        // Keep current provider, switch model
                         provider = _piSessionManager.CurrentProvider;
                         model = modelArg;
                     }
 
                     await _piSessionManager.SetModelAndRestartAsync(provider, model, ct);
                     await SendReplyAsync(eventType, payload,
-                        $"模型已切换至 {provider}/{model}，将在下次对话生效。", ct);
+                        $"✅ 模型已切换至 {provider}/{model}，将在下次对话生效", ct);
                 }
                 return true;
 
+            case "/status":
+                {
+                    var sb = new System.Text.StringBuilder();
+                    sb.AppendLine("📊 运行状态");
+                    sb.AppendLine();
+                    sb.AppendLine($"模型: {_piSessionManager.CurrentProvider}/{_piSessionManager.CurrentModel}");
+                    sb.AppendLine($"活跃会话: {_piSessionManager.ActiveSessionCount}");
+                    sb.AppendLine($"超时: {_options.TimeoutSeconds}s / 长任务: {_options.LongTaskTimeoutSeconds}s");
+                    await SendReplyAsync(eventType, payload, sb.ToString(), ct);
+                }
+                return true;
+
+            case "/ping":
+                await SendReplyAsync(eventType, payload,
+                    "🏓 pong", ct);
+                return true;
+
             default:
-                // Unknown command — pass through to pi
-                return false;
+                await SendReplyAsync(eventType, payload,
+                    $"未知命令: {command}\n\n发送 /help 查看可用命令列表。", ct);
+                return true;
         }
     }
 
