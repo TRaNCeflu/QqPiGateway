@@ -93,3 +93,39 @@ Completed two tasks:\n1. Bootstrap Guidelines: filled all .trellis/spec/ backend
 ### Status
 
 [OK] **Completed (implementation phase)** — ready for trellis-check + complete
+
+
+## Session 2: Step 2-4: QQ Bot WebSocket + pi RPC + 消息路由
+
+**Date**: 2026-05-30
+**Task**: Step 2-4: QQ Bot WebSocket + pi RPC + 消息路由
+**Branch**: `main`
+
+### Summary
+
+完成了 QQ Bot WebSocket 客户端(Step2)、pi RPC 桥接模块(Step3)和消息路由与会话管理层(Step4)。包括 WebSocket 长连接(OAuth Token/心跳/自动重连/Resume)、REST API 消息发送、pi 子进程 JSONL 协议(流式聚合/超时控制/崩溃重启/多会话切换)、MessageRouter 编排层，以及 40 个单元测试。运行时集成测试验证通过：QR扫码流程可连通真实 QQ API，pi v0.78.0 可用。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `a36f5be` | (see git log) |
+| `6386821` | (see git log) |
+| `1700313` | (see git log) |
+| `002a876` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
