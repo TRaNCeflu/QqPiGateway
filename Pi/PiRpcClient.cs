@@ -225,8 +225,9 @@ public class PiRpcClient : IAsyncDisposable
         _internalCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _readLoopTask = ReadLoopAsync(_internalCts.Token);
 
-        // Wait for agent_start event to confirm process is ready
-        await WaitForAgentStartAsync(_internalCts.Token);
+        // Give the process a moment to initialize, then mark ready
+        // (pi sends agent_start only after processing a prompt, not at startup)
+        await Task.Delay(TimeSpan.FromSeconds(1), ct);
 
         _restartCount = 0; // Reset restart counter on successful start
         _logger.LogInformation("pi RPC process started (PID: {Pid})", _process.Id);
@@ -347,42 +348,6 @@ public class PiRpcClient : IAsyncDisposable
         {
             throw new PiRpcException($"Cannot write to pi process: {ex.Message}", shouldRestart: true);
         }
-    }
-
-    /// <summary>
-    /// Wait for the agent_start event to confirm pi is ready.
-    /// </summary>
-    private async Task WaitForAgentStartAsync(CancellationToken ct)
-    {
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(15));
-
-        // Read lines until we see agent_start or timeout
-        while (!cts.Token.IsCancellationRequested)
-        {
-            var line = await _stdoutReader!.ReadLineAsync(cts.Token);
-            if (line is null)
-                throw new PiRpcException("pi process exited before sending agent_start", shouldRestart: true);
-
-            if (string.IsNullOrWhiteSpace(line))
-                continue;
-
-            try
-            {
-                var evt = JsonSerializer.Deserialize(line, PiJsonContext.Default.PiRpcEvent);
-                if (evt?.Type == PiRpcEventTypes.AgentStart)
-                {
-                    _logger.LogInformation("pi agent_start received — process is ready");
-                    return;
-                }
-            }
-            catch (JsonException)
-            {
-                // Ignore non-JSON output during startup
-            }
-        }
-
-        throw new PiRpcException("Timed out waiting for agent_start from pi", shouldRestart: true);
     }
 
     /// <summary>

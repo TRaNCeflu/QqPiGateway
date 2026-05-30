@@ -27,7 +27,7 @@ public record PiRpcEvent
 
     [JsonPropertyName("message")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public PiRpcMessage? Message { get; init; }
+    public System.Text.Json.JsonElement? Message { get; init; }
 
     [JsonPropertyName("assistantMessageEvent")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
