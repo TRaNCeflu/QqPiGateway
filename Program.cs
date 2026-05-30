@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Serilog;
 using QqPiGateway.Auth;
 using QqPiGateway.Gateway;
 using QqPiGateway.Pi;
@@ -10,8 +11,30 @@ using QqPiGateway.QQ;
 using QqPiGateway.QQ.Models;
 
 // ──────────────────────────────────────
+// Bootstrap Serilog (before host so early logs are captured)
+// ──────────────────────────────────────
+
+var logDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
+Directory.CreateDirectory(logDir);
+
+Log.Logger = new LoggerConfiguration()
+    .MinimumLevel.Information()
+    .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Warning)
+    .MinimumLevel.Override("Microsoft.Hosting.Lifetime", Serilog.Events.LogEventLevel.Information)
+    .WriteTo.Console(
+        outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj}{NewLine}{Exception}")
+    .WriteTo.File(
+        Path.Combine(logDir, "gateway-.log"),
+        rollingInterval: RollingInterval.Day,
+        retainedFileCountLimit: 30,
+        outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}{Exception}")
+    .CreateLogger();
+
+// ──────────────────────────────────────
 // Phase 1: Get QQ Bot credentials
 // ──────────────────────────────────────
+
+Log.Information("QqPiGateway starting");
 
 var credential = await GetCredentialAsync(args);
 if (credential is null)
@@ -24,7 +47,9 @@ if (credential is null)
 // Phase 2: Build main host with all services
 // ──────────────────────────────────────
 
-var builder = Host.CreateDefaultBuilder(args);
+var builder = Host.CreateDefaultBuilder(args)
+    .ConfigureLogging(logging => logging.ClearProviders())
+    .UseSerilog();
 
 builder.ConfigureServices((context, services) =>
 {
@@ -105,6 +130,8 @@ finally
 
     // Allow log messages to flush
     await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken.None);
+
+    Log.CloseAndFlush();
 }
 
 // ══════════════════════════════════════
@@ -129,7 +156,9 @@ static async Task<QqCredential?> GetCredentialAsync(string[] args)
         .Build();
 
     // Minimal DI for auth service
-    var authBuilder = Host.CreateDefaultBuilder(args);
+    var authBuilder = Host.CreateDefaultBuilder(args)
+        .ConfigureLogging(logging => logging.ClearProviders())
+        .UseSerilog();
     authBuilder.ConfigureServices((_, services) =>
     {
         // No HttpClient needed — QrAuthService just reads/writes files

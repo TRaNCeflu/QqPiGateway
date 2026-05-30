@@ -129,7 +129,7 @@ public class PiDtoTests
         Assert.NotNull(evt);
         Assert.Equal("message_update", evt.Type);
         Assert.NotNull(evt.Message);
-        Assert.Equal("msg_123", evt.Message.Id);
+        Assert.Equal("msg_123", evt.Message.Value.GetProperty("id").GetString());
         Assert.NotNull(evt.AssistantMessageEvent);
         Assert.Equal("text_delta", evt.AssistantMessageEvent.Type);
         Assert.Equal("Hello, how can I help?", evt.AssistantMessageEvent.Delta);
